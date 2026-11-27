@@ -52,7 +52,7 @@ export default function ReviewPage() {
     const [{ data: s }, { data: f }] = await Promise.all([
       supabase.from("report_submissions").select("*")
         .not("status", "in", "(draft,archived)")
-        .order("report_date", { ascending: false }).limit(200),
+        .order("report_date", { ascending: false }).limit(3000),
       supabase.from("report_forms").select("*"),
     ]);
     setRows((s as Submission[]) || []);
