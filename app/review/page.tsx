@@ -22,14 +22,17 @@ export default function ReviewPage() {
 
   const [rows, setRows] = useState<Submission[]>([]);
   const [forms, setForms] = useState<ReportForm[]>([]);
-  const [tab, setTab] = useState<SubmissionStatus | "all">("submitted");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const keep = (k: string, d = "") =>
+    typeof window === "undefined" ? d : localStorage.getItem(k) || d;
+  const [tab, setTab] = useState<SubmissionStatus | "all">(
+    () => (keep("review_tab", "submitted") as SubmissionStatus | "all"));
+  const [from, setFrom] = useState(() => keep("review_from"));
+  const [to, setTo] = useState(() => keep("review_to"));
   const [who, setWho] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem("review_who") || ""));
   const [dept, setDept] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem("review_dept") || ""));
   // A reviewer looks at the same slice most days, so the page keeps what
   // they last chose instead of resetting to everything.
-  useEffect(() => { try { localStorage.setItem("review_who", who); localStorage.setItem("review_dept", dept); } catch {} }, [who, dept]);
+  useEffect(() => { try { localStorage.setItem("review_who", who); localStorage.setItem("review_dept", dept); localStorage.setItem("review_tab", tab); localStorage.setItem("review_from", from); localStorage.setItem("review_to", to); } catch {} }, [who, dept, tab, from, to]);
   const [loading, setLoading] = useState(true);
 
   // The archive is IT's to undo, so it is fetched, shown and restored only
