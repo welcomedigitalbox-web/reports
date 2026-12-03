@@ -30,6 +30,20 @@ export default function AskPage() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [showSide, setShowSide] = useState(false);
+  // Deep costs about ten times a Fast answer, so the choice and the running
+  // total are both on screen rather than buried in a bill at month end.
+  const [deep, setDeep] = useState(false);
+  const [askCost, setAskCost] = useState<number | null>(null);
+  const [monthSpent, setMonthSpent] = useState<number | null>(null);
+  useEffect(() => {
+    const first = new Date();
+    first.setDate(1);
+    supabase.from("ai_usage").select("cost_usd")
+      .gte("created_at", first.toISOString().slice(0, 10))
+      .then(({ data }) => {
+        if (data) setMonthSpent(data.reduce((t, r) => t + Number(r.cost_usd || 0), 0));
+      });
+  }, []);
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
@@ -80,7 +94,7 @@ export default function AskPage() {
       const r = await fetch("/api/ask", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${session?.access_token}` },
-        body: JSON.stringify({ messages: next.slice(-10).map(({ role, content }) => ({ role, content })) }),
+        body: JSON.stringify({ model: deep ? "deep" : "fast", messages: next.slice(-10).map(({ role, content }) => ({ role, content })) }),
       });
 
       if (!r.body) throw new Error("no response");
@@ -102,6 +116,7 @@ export default function AskPage() {
           let ev: {
             type: string; text?: string; query?: string; error?: string;
             queries?: string[]; rows?: Record<string, unknown>[];
+            cost?: number; model?: string;
           };
           try { ev = JSON.parse(line); } catch { continue; }
 
@@ -118,6 +133,11 @@ export default function AskPage() {
             text += `\n\nError: ${ev.error}`;
           } else if (ev.type === "done") {
             if (ev.queries) qs.splice(0, qs.length, ...ev.queries);
+            if (typeof ev.cost === "number") {
+              const c = ev.cost;
+              setAskCost(c);
+              setMonthSpent((t) => (t ?? 0) + c);
+            }
           }
           reply = {
             role: "assistant", content: text,
@@ -324,6 +344,16 @@ ${node.innerHTML}
             onKeyDown={(e) => { if (e.key === "Enter") ask(input); }}
             placeholder="မေးခွန်း ရိုက်ပါ…"
             className="flex-1 border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-white" />
+          <span className="self-center text-[11px] text-slate-500 whitespace-nowrap">
+            {askCost != null ? `~$${askCost.toFixed(3)}` : ""}
+            {monthSpent != null ? ` · ဒီလ $${monthSpent.toFixed(2)}` : ""}
+          </span>
+          <button type="button" onClick={() => setDeep(!deep)} title="Deep က ပိုမှန်ပေမဲ့ ၁၀ ဆ ဈေးကြီးတယ်"
+            className={"rounded-xl px-3 text-xs border " + (deep
+              ? "bg-amber-600 text-white border-amber-600"
+              : "border-slate-200 text-slate-600 bg-white")}>
+            {deep ? "Deep" : "Fast"}
+          </button>
           <button onClick={() => ask(input)} disabled={busy}
             className="bg-blue-600 text-white rounded-xl px-5 text-sm disabled:opacity-50">Ask</button>
         </div>

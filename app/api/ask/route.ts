@@ -206,14 +206,20 @@ export async function POST(req: NextRequest) {
   const { data: isOwner } = await sb.rpc("is_director");
   if (!isOwner) return NextResponse.json({ error: "owner only" }, { status: 403 });
 
-  const { messages } = await req.json();
+  const { messages, model: wanted } = await req.json();
+  // Fast answers the day-to-day questions; Deep is for the ones worth paying
+  // ten times as much to get right. Anything else falls back to Fast.
+  const MODEL_CHOICES: Record<string, string> = {
+    fast: "claude-sonnet-5",
+    deep: "claude-opus-5",
+  };
   const convo = [...messages];
   const queries: string[] = [];
   const system = SYSTEM.replace("${TODAY}", new Date().toISOString().slice(0, 10));
 
   // Set AI_MODEL in the environment to change this. The analysis is worth a
   // stronger model than the chat it grew out of.
-  const model = process.env.AI_MODEL || "claude-sonnet-5";
+  const model = MODEL_CHOICES[String(wanted || "")] || process.env.AI_MODEL || "claude-sonnet-5";
   // Room to think the question through before the first query. Newer models
   // decide how long to think for themselves and take an effort level instead
   // of a token budget; older ones take the budget. AI_THINKING_BUDGET=0 turns
@@ -229,11 +235,16 @@ export async function POST(req: NextRequest) {
   const outputConfig = thinkBudget > 0 && adaptive ? { effort } : undefined;
   const u = { inp: 0, out: 0, cr: 0, cw: 0 };
   const lastQ = String(messages[messages.length - 1]?.content || "").slice(0, 300);
+  let lastCost = 0;
   async function saveUsage() {
+    // Each model bills at its own rate, so the figure shown to the owner has
+    // to follow the model that actually answered.
     const haiku = /haiku/i.test(model);
-    const rin = Number(process.env.AI_RATE_IN || (haiku ? 1 : 3));
-    const rout = Number(process.env.AI_RATE_OUT || (haiku ? 5 : 15));
+    const opus = /opus/i.test(model);
+    const rin = Number(process.env.AI_RATE_IN || (haiku ? 1 : opus ? 15 : 3));
+    const rout = Number(process.env.AI_RATE_OUT || (haiku ? 5 : opus ? 75 : 15));
     const cost = (u.inp * rin + u.cw * rin * 1.25 + u.cr * rin * 0.1 + u.out * rout) / 1e6;
+    lastCost = cost;
     const { data: me } = await sb.auth.getUser(token);
     await sb.from("ai_usage").insert({
       user_id: me.user?.id, email: me.user?.email, question: lastQ, model,
@@ -365,7 +376,7 @@ export async function POST(req: NextRequest) {
 
           if (stopReason !== "tool_use") {
             await saveUsage();
-            send({ type: "done", queries });
+            send({ type: "done", queries, cost: lastCost, model });
             controller.close();
             return;
           }
@@ -394,7 +405,7 @@ export async function POST(req: NextRequest) {
 
         send({ type: "delta", text: "\n\nရှာလို့ မပြီးသေးပါ။ မေးခွန်းကို ပိုတိတိကျကျ ပြန်မေးပေးပါ။" });
         await saveUsage();
-        send({ type: "done", queries });
+        send({ type: "done", queries, cost: lastCost, model });
         controller.close();
       } catch (e) {
         send({ type: "error", error: String(e).slice(0, 300) });
