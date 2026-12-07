@@ -57,7 +57,11 @@ export default function IssuesPage() {
   const shown = section ? rows.filter((r) => r.section === section) : rows;
 
   async function mark(r: Item, status: string) {
-    const note = status === "done" ? window.prompt("Note (optional)") || "" : "";
+    let note = "";
+    if (status === "done") {
+      note = (window.prompt("What did you do? (required)") || "").trim();
+      if (!note) return;
+    }
     await supabase.rpc("report_item_set", {
       p_sub: r.submission_id, p_sec: r.section_id, p_row: r.row_no, p_status: status, p_note: note,
     });
@@ -119,7 +123,10 @@ export default function IssuesPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-slate-400">
                   {mine ? "to " + (r.to_dept || "-") : "from " + (r.submitted_by || "-")}
-                  {r.handled_by ? " · " + r.handled_by : ""}{r.note ? " · " + r.note : ""}
+                  {/* handledLine */}
+                  {r.handled_by ? ` · ${r.status === "done" ? "done by" : "taken by"} ${r.handled_by}` : ""}
+                  {r.handled_at ? ` (${String(r.handled_at).slice(0, 10)})` : ""}
+                  {r.note ? ` · “${r.note}”` : (r.handled_by ? " · no note" : "")}
                 </span>
                 <div className="flex gap-2">
                   {!mine && r.status !== "in_progress" && r.status !== "done" && (
