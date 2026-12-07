@@ -7,7 +7,7 @@ type Item = {
   submission_id: string; section_id: string; row_no: number; section: string;
   store_id: string | null; report_date: string; submitted_by: string | null;
   item: Record<string, unknown>; status: string; note: string | null;
-  handled_by: string | null; handled_at: string | null;
+  handled_by: string | null; handled_at: string | null; to_dept?: string | null;
 };
 
 const STATUS = [
@@ -41,14 +41,17 @@ export default function IssuesPage() {
   const [filter, setFilter] = useState("open");
   const [section, setSection] = useState("");
   const [busy, setBusy] = useState(false);
+  // The same page answers two questions: what was sent to me, and what
+  // happened to what I sent.
+  const [mine, setMine] = useState(false);
 
   async function load() {
     setBusy(true);
-    const { data } = await supabase.rpc("my_routed_items", { p_status: filter || null });
+    const { data } = await supabase.rpc(mine ? "my_raised_items" : "my_routed_items", { p_status: filter || null });
     setRows((data as Item[]) || []);
     setBusy(false);
   }
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [filter]);
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [filter, mine]);
 
   const departments = useMemo(() => Array.from(new Set(rows.map((r) => r.section))), [rows]);
   const shown = section ? rows.filter((r) => r.section === section) : rows;
@@ -64,7 +67,7 @@ export default function IssuesPage() {
   return (
     <div className="max-w-4xl mx-auto p-4 sm:p-6">
       <h1 className="text-xl font-semibold mb-1">Issues</h1>
-      <p className="text-sm text-slate-500 mb-4">Issues other teams wrote into their reports for you.</p>
+      <p className="text-sm text-slate-500 mb-4">{mine ? "Issues you sent to other teams, and what they did with them." : "Issues other teams wrote into their reports for you."}</p>
 
       <div className="flex flex-wrap gap-2 mb-4">
         {[{ key: "", label: "All" }, ...STATUS].map((s) => (
@@ -74,6 +77,14 @@ export default function IssuesPage() {
             {s.label}
           </button>
         ))}
+        <button onClick={() => { setMine(false); setSection(""); }}
+          className={"px-3 py-1.5 rounded-lg text-sm border " + (!mine ? "bg-blue-600 text-white border-blue-600" : "border-slate-200")}>
+          Sent to me
+        </button>
+        <button onClick={() => { setMine(true); setSection(""); }}
+          className={"px-3 py-1.5 rounded-lg text-sm border " + (mine ? "bg-blue-600 text-white border-blue-600" : "border-slate-200")}>
+          Sent by me
+        </button>
         <select value={section} onChange={(e) => setSection(e.target.value)}
           className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm">
           <option value="">All departments</option>
@@ -107,15 +118,15 @@ export default function IssuesPage() {
               </dl>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-slate-400">
-                  from {r.submitted_by || "-"}
+                  {mine ? "to " + (r.to_dept || "-") : "from " + (r.submitted_by || "-")}
                   {r.handled_by ? " · " + r.handled_by : ""}{r.note ? " · " + r.note : ""}
                 </span>
                 <div className="flex gap-2">
-                  {r.status !== "in_progress" && r.status !== "done" && (
+                  {!mine && r.status !== "in_progress" && r.status !== "done" && (
                     <button onClick={() => mark(r, "in_progress")}
                       className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm">Take it</button>
                   )}
-                  {r.status !== "done" && (
+                  {!mine && r.status !== "done" && (
                     <button onClick={() => mark(r, "done")}
                       className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-sm">Done</button>
                   )}
