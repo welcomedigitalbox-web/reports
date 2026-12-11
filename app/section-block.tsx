@@ -20,6 +20,7 @@ const UNIT_BY_CMP: Record<string, [string, string]> = {
 const DERIVED: Record<string, { of: string; per: string }> = {
   achievement_pct: { of: "actual_sale", per: "daily_target" },
   conversion_rate: { of: "invoice_count", per: "customer_entrance" },
+  dealer_conv_pct: { of: "purchase_dealer", per: "potential_dealer" },
   attendance_pct:  { of: "present", per: "total_employees" },
   roas:            { of: "sale_amount", per: "ad_spend" },
 };
