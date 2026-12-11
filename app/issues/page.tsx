@@ -44,6 +44,10 @@ export default function IssuesPage() {
   // The same page answers two questions: what was sent to me, and what
   // happened to what I sent.
   const [mine, setMine] = useState(false);
+  // Only the roles listed in issue_actor_roles may act; the server
+  // enforces it, this just hides buttons that would be refused.
+  const [canAct, setCanAct] = useState(true);
+  useEffect(() => { supabase.rpc("can_handle_issues").then(({ data }) => setCanAct(data !== false)); }, []);
 
   async function load() {
     setBusy(true);
@@ -129,11 +133,11 @@ export default function IssuesPage() {
                   {r.note ? ` · “${r.note}”` : (r.handled_by ? " · no note" : "")}
                 </span>
                 <div className="flex gap-2">
-                  {!mine && r.status !== "in_progress" && r.status !== "done" && (
+                  {canAct && !mine && r.status !== "in_progress" && r.status !== "done" && (
                     <button onClick={() => mark(r, "in_progress")}
                       className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm">Take it</button>
                   )}
-                  {!mine && r.status !== "done" && (
+                  {canAct && !mine && r.status !== "done" && (
                     <button onClick={() => mark(r, "done")}
                       className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-sm">Done</button>
                   )}
