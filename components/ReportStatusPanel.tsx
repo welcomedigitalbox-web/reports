@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/app/auth-context";
 
 type Cadence = "daily" | "weekly" | "monthly";
@@ -50,10 +51,22 @@ function fmt(ts: string | null): string {
   });
 }
 
+function shiftDay(date: string, days: number): string {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export default function ReportStatusPanel({ date }: { date: string }) {
   const { profile } = useAuth();
   const router = useRouter();
   const [cadence, setCadence] = useState<Cadence>("daily");
+  const [from, setFrom] = useState(date);
+  const [to, setTo] = useState(date);
+  const [depts, setDepts] = useState<string[]>([]);
+  const [deptOpen, setDeptOpen] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [filter, setFilter] = useState<Fil | null>(null);
   const [open, setOpen] = useState(true);
@@ -62,39 +75,63 @@ export default function ReportStatusPanel({ date }: { date: string }) {
   const [showSettings, setShowSettings] = useState(false);
   const [msg, setMsg] = useState("");
 
-  const period = periodFor(cadence, date);
   const isAdmin = !!profile?.email && ADMIN_EMAILS.includes(profile.email);
 
+  // The page's date picker still sets the whole range to one day.
+  useEffect(() => { setFrom(date); setTo(date); }, [date]);
+
   useEffect(() => {
+    if (!from || !to || from > to) return;
     let live = true;
     setLoading(true);
-    supabase.from("report_status_dash").select("*")
-      .eq("cadence", cadence).eq("period_date", period)
-      .order("form_name").limit(2000)
-      .then(({ data }) => {
-        if (!live) return;
-        setRows((data as Row[]) || []);
-        setLoading(false);
-      });
+    (async () => {
+      const all: Row[] = [];
+      for (let a = 0; a < 20000; a += 1000) {
+        const { data } = await supabase.from("report_status_dash").select("*")
+          .eq("cadence", cadence)
+          .gte("period_date", periodFor(cadence, from)).lte("period_date", to)
+          .order("period_date", { ascending: false }).order("form_name")
+          .range(a, a + 999);
+        const part = (data as Row[]) || [];
+        all.push(...part);
+        if (part.length < 1000) break;
+      }
+      if (!live) return;
+      setRows(all);
+      setLoading(false);
+    })();
     return () => { live = false; };
-  }, [cadence, period]);
+  }, [cadence, from, to]);
 
   useEffect(() => {
     supabase.from("report_due_settings").select("*").eq("id", true).maybeSingle()
       .then(({ data }) => { if (data) setSettings(data as Settings); });
   }, []);
 
+  const deptOptions = useMemo(
+    () => Array.from(new Set(rows.map((r) => r.department || "other"))).sort(),
+    [rows]
+  );
+
+  const inDept = useMemo(
+    () => (depts.length ? rows.filter((r) => depts.includes(r.department || "other")) : rows),
+    [rows, depts]
+  );
+
   const counts = useMemo(() => {
     const c: Record<Fil, number> = { on_time: 0, late: 0, not_submitted: 0, not_due_yet: 0 };
-    for (const r of rows) c[r.fil_status]++;
+    for (const r of inDept) c[r.fil_status]++;
     return c;
-  }, [rows]);
+  }, [inDept]);
 
   const shown = useMemo(() => {
-    const list = filter ? rows.filter((r) => r.fil_status === filter) : rows;
+    const list = filter ? inDept.filter((r) => r.fil_status === filter) : inDept;
     const rank: Record<Fil, number> = { not_submitted: 0, late: 1, not_due_yet: 2, on_time: 3 };
-    return [...list].sort((a, b) => rank[a.fil_status] - rank[b.fil_status] || a.form_name.localeCompare(b.form_name));
-  }, [rows, filter]);
+    return [...list].sort((a, b) =>
+      rank[a.fil_status] - rank[b.fil_status]
+      || b.period_date.localeCompare(a.period_date)
+      || a.form_name.localeCompare(b.form_name));
+  }, [inDept, filter]);
 
   async function saveSettings() {
     if (!settings) return;
@@ -108,6 +145,10 @@ export default function ReportStatusPanel({ date }: { date: string }) {
     setMsg(error ? "❌ " + error.message : "Saved");
     setTimeout(() => setMsg(""), 3000);
   }
+
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Yangon" });
+  const btn = (on: boolean) =>
+    `px-2.5 py-1 rounded text-xs ${on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"}`;
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl mb-5">
@@ -132,14 +173,50 @@ export default function ReportStatusPanel({ date }: { date: string }) {
                 {t.label}
               </button>
             ))}
-            <span className="text-xs text-slate-400 ml-1">
-              {cadence === "daily" ? `Report date ${period}` : cadence === "weekly" ? `Week of ${period}` : `Month of ${period.slice(0, 7)}`}
-            </span>
             {isAdmin && (
               <button onClick={() => setShowSettings(!showSettings)} className="ml-auto text-xs text-blue-600 font-medium">
                 Due-time settings
               </button>
             )}
+          </div>
+
+          <div className="flex items-center gap-2 mb-3 flex-wrap text-xs">
+            <input type="date" value={from} max={to}
+              onChange={(e) => e.target.value && setFrom(e.target.value)}
+              className="border border-slate-200 rounded px-2 py-1" />
+            <span className="text-slate-400">to</span>
+            <input type="date" value={to} min={from}
+              onChange={(e) => e.target.value && setTo(e.target.value)}
+              className="border border-slate-200 rounded px-2 py-1" />
+            <button className={btn(from === today && to === today)} onClick={() => { setFrom(today); setTo(today); }}>Today</button>
+            <button className={btn(from === shiftDay(today, -1) && to === shiftDay(today, -1))}
+              onClick={() => { setFrom(shiftDay(today, -1)); setTo(shiftDay(today, -1)); }}>Yesterday</button>
+            <button className={btn(from === shiftDay(today, -6) && to === today)}
+              onClick={() => { setFrom(shiftDay(today, -6)); setTo(today); }}>Last 7 days</button>
+
+            <div className="relative ml-auto">
+              <button onClick={() => setDeptOpen(!deptOpen)}
+                className="border border-slate-200 rounded px-2.5 py-1 bg-white">
+                Department: {depts.length === 0 ? "All" : depts.length === 1 ? cap(depts[0]) : `${depts.length} selected`} ▾
+              </button>
+              {deptOpen && (
+                <div className="absolute right-0 z-20 mt-1 w-52 bg-white border border-slate-200 rounded-lg shadow-lg p-2 max-h-72 overflow-y-auto">
+                  <button onClick={() => setDepts([])} className="w-full text-left px-2 py-1 text-blue-600 font-medium">
+                    All departments
+                  </button>
+                  {deptOptions.map((d) => (
+                    <label key={d} className="flex items-center gap-2 px-2 py-1 hover:bg-slate-50 rounded cursor-pointer">
+                      <input type="checkbox" checked={depts.includes(d)}
+                        onChange={() => setDepts(depts.includes(d) ? depts.filter((x) => x !== d) : [...depts, d])} />
+                      {cap(d)}
+                    </label>
+                  ))}
+                  <button onClick={() => setDeptOpen(false)} className="w-full text-center mt-1 py-1 bg-slate-900 text-white rounded">
+                    Done
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {showSettings && settings && (
@@ -168,9 +245,8 @@ export default function ReportStatusPanel({ date }: { date: string }) {
           )}
 
           <div className="flex gap-1.5 flex-wrap mb-3">
-            <button onClick={() => setFilter(null)}
-              className={`px-2.5 py-1 rounded text-xs ${filter === null ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}>
-              All {rows.length}
+            <button onClick={() => setFilter(null)} className={btn(filter === null)}>
+              All {inDept.length}
             </button>
             {STATUS.map((s) => (
               <button key={s.key} onClick={() => setFilter(filter === s.key ? null : s.key)}
@@ -190,6 +266,7 @@ export default function ReportStatusPanel({ date }: { date: string }) {
                 <thead>
                   <tr className="text-left text-xs text-slate-400">
                     <th className="py-1.5 pr-3 font-normal">Report</th>
+                    <th className="py-1.5 pr-3 font-normal">Dept</th>
                     <th className="py-1.5 pr-3 font-normal">Who</th>
                     <th className="py-1.5 pr-3 font-normal">Report date</th>
                     <th className="py-1.5 pr-3 font-normal">Submitted</th>
@@ -201,8 +278,16 @@ export default function ReportStatusPanel({ date }: { date: string }) {
                   {shown.map((r) => {
                     const st = STATUS.find((s) => s.key === r.fil_status)!;
                     return (
-                      <tr key={r.form_id + r.person} onClick={() => (r.sub_id ? router.push(`/report/${r.sub_id}`) : undefined)} className={r.sub_id ? "cursor-pointer hover:bg-slate-50" : ""}>
-                        <td className="py-1.5 pr-3">{r.form_name}</td>
+                      <tr key={r.form_id + r.person + r.period_date}
+                        onClick={() => (r.sub_id ? router.push(`/report/${r.sub_id}`) : undefined)}
+                        className={r.sub_id ? "cursor-pointer hover:bg-slate-50" : ""}>
+                        <td className="py-1.5 pr-3">
+                          {r.sub_id ? (
+                            <Link href={`/report/${r.sub_id}`} onClick={(e) => e.stopPropagation()}
+                              className="text-blue-600 hover:underline">{r.form_name}</Link>
+                          ) : r.form_name}
+                        </td>
+                        <td className="py-1.5 pr-3 text-xs text-slate-500">{cap(r.department || "other")}</td>
                         <td className="py-1.5 pr-3 text-slate-500 text-xs">{r.person}</td>
                         <td className="py-1.5 pr-3 text-xs whitespace-nowrap">{r.period_date}</td>
                         <td className="py-1.5 pr-3 text-xs whitespace-nowrap">{fmt(r.submitted_at)}</td>
