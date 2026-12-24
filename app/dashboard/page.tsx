@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, AlertTriangle } from "lucide-react";
+import { Check } from "lucide-react";
 import {
   supabase, STATUS_TONE,
   type ReportForm, type Submission, type Department,
 } from "@/lib/supabase";
 import { useAuth, isDirector } from "../auth-context";
 import DeptCards from "@/components/DeptCards";
+import ReportStatusPanel from "@/components/ReportStatusPanel";
 
 const DEPT_ORDER: Department[] = [
   "sale", "merchandising", "warehouse", "finance", "marketing",
@@ -24,9 +25,6 @@ export default function DashboardPage() {
   // Eight departments open at once is a wall. The one that needs the
   // owner - anything still waiting - opens itself; the rest fold away.
   const [openDept, setOpenDept] = useState<string | null>(null);
-  // Which departments have not reported is worth knowing and not worth a
-  // paragraph across the top of the screen every morning.
-  const [showMissing, setShowMissing] = useState(false);
   const [date, setDate] = useState(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Yangon" }));
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -75,12 +73,6 @@ export default function DashboardPage() {
     [rows]
   );
 
-  // A form with no submission today is the thing worth noticing.
-  const missing = useMemo(() => {
-    const filed = new Set(rows.map((r) => r.form_id));
-    return forms.filter((f) => f.active && !filed.has(f.id));
-  }, [rows, forms]);
-
   async function acknowledge(ids: string[]) {
     if (!ids.length) return;
     setBusy(true);
@@ -121,25 +113,7 @@ export default function DashboardPage() {
         />
       </div>
 
-      {missing.length > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 mb-4">
-          <button
-            onClick={() => setShowMissing(!showMissing)}
-            className="flex items-center gap-2 text-sm font-medium text-amber-800 w-full text-left"
-          >
-            <AlertTriangle size={15} />
-            Not filed yet ({missing.length})
-            <span className="ml-auto text-xs font-normal">
-              {showMissing ? "hide" : "show"}
-            </span>
-          </button>
-          {showMissing && (
-            <p className="text-xs text-amber-700 mt-2">
-              {missing.map((f) => f.name).join(" · ")}
-            </p>
-          )}
-        </div>
-      )}
+      <ReportStatusPanel date={date} />
 
       {byDept.map(([dept, list]) => (
         <section key={dept} className="mb-3">
