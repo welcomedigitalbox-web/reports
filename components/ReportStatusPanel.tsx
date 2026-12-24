@@ -66,7 +66,7 @@ export default function ReportStatusPanel({ date }: { date: string }) {
   useEffect(() => {
     let live = true;
     setLoading(true);
-    supabase.from("report_status_v").select("*")
+    supabase.from("report_status_dash").select("*")
       .eq("cadence", cadence).eq("period_date", period)
       .order("form_name").limit(2000)
       .then(({ data }) => {
