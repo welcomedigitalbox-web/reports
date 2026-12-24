@@ -12,7 +12,7 @@ type Fil = "on_time" | "late" | "not_submitted" | "not_due_yet";
 type Row = {
   form_id: string; form_name: string; cadence: Cadence; department: string | null;
   period_date: string; due_at: string; person: string;
-  submitted_at: string | null; approved_at: string | null; fil_status: Fil; sub_id: string | null;
+  submitted_at: string | null; approved_at: string | null; fil_status: Fil; sub_id: string | null; ack_at: string | null; ack_by: string | null;
 };
 
 type Settings = { daily_due_time: string; weekly_due_days: number; monthly_due_days: number };
@@ -271,6 +271,7 @@ export default function ReportStatusPanel({ date }: { date: string }) {
                     <th className="py-1.5 pr-3 font-normal">Report date</th>
                     <th className="py-1.5 pr-3 font-normal">Submitted</th>
                     <th className="py-1.5 pr-3 font-normal">Approved</th>
+                    <th className="py-1.5 pr-3 font-normal">Acknowledged</th>
                     <th className="py-1.5 font-normal">Status</th>
                   </tr>
                 </thead>
@@ -292,6 +293,7 @@ export default function ReportStatusPanel({ date }: { date: string }) {
                         <td className="py-1.5 pr-3 text-xs whitespace-nowrap">{r.period_date}</td>
                         <td className="py-1.5 pr-3 text-xs whitespace-nowrap">{fmt(r.submitted_at)}</td>
                         <td className="py-1.5 pr-3 text-xs whitespace-nowrap">{fmt(r.approved_at)}</td>
+                        <td className="py-1.5 pr-3 text-xs whitespace-nowrap">{fmt(r.ack_at)}{r.ack_by ? <div className="text-slate-400">{r.ack_by}</div> : null}</td>
                         <td className="py-1.5">
                           <span className={`px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${st.tone}`}>{st.label}</span>
                         </td>
