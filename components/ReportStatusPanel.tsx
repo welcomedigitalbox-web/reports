@@ -67,6 +67,7 @@ function fmt(ts: string | null | undefined): string {
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const fmtDates = (ds: string[]) => [...ds].sort().map((d) => d.slice(5)).join(", ");
 
 async function fetchRows(cadence: Cadence, from: string, to: string): Promise<Row[]> {
   const all: Row[] = [];
@@ -86,6 +87,7 @@ async function fetchRows(cadence: Cadence, from: string, to: string): Promise<Ro
 type Sum = {
   key: string; form_name: string; department: string; person: string;
   on_time: number; late: number; not_submitted: number; not_due_yet: number;
+  missed_dates: string[]; late_dates: string[];
 };
 
 export default function ReportStatusPanel({ date }: { date: string }) {
@@ -172,10 +174,12 @@ export default function ReportStatusPanel({ date }: { date: string }) {
       let s = map.get(key);
       if (!s) {
         s = { key, form_name: r.form_name, department: dept, person: r.person,
-              on_time: 0, late: 0, not_submitted: 0, not_due_yet: 0 };
+              on_time: 0, late: 0, not_submitted: 0, not_due_yet: 0, missed_dates: [], late_dates: [] };
         map.set(key, s);
       }
       s[r.fil_status]++;
+      if (r.fil_status === "not_submitted") s.missed_dates.push(r.period_date);
+      if (r.fil_status === "late") s.late_dates.push(r.period_date);
     }
     return [...map.values()].sort((a, b) =>
       b.not_submitted - a.not_submitted || b.late - a.late || a.form_name.localeCompare(b.form_name));
@@ -334,8 +338,8 @@ export default function ReportStatusPanel({ date }: { date: string }) {
                             <td className={`${TD} text-xs text-slate-500`}>{cap(s.department)}</td>
                             <td className={`${TD} text-xs text-slate-500`}>{s.person}</td>
                             <td className={`${TD} text-center ${s.on_time ? "text-green-700" : "text-slate-300"}`}>{s.on_time}</td>
-                            <td className={`${TD} text-center ${s.late ? "text-amber-700 font-medium" : "text-slate-300"}`}>{s.late}</td>
-                            <td className={`${TD} text-center ${s.not_submitted ? "text-red-700 font-semibold" : "text-slate-300"}`}>{s.not_submitted}</td>
+                            <td className={`${TD} text-center ${s.late ? "text-amber-700 font-medium" : "text-slate-300"}`}>{s.late}{s.late_dates.length ? <div className="mt-0.5 text-[10px] font-normal text-amber-600 leading-tight break-words">{fmtDates(s.late_dates)}</div> : null}</td>
+                            <td className={`${TD} text-center ${s.not_submitted ? "text-red-700 font-semibold" : "text-slate-300"}`}>{s.not_submitted}{s.missed_dates.length ? <div className="mt-0.5 text-[10px] font-normal text-red-500 leading-tight break-words">{fmtDates(s.missed_dates)}</div> : null}</td>
                             <td className={`${TD} text-center text-slate-400`}>{s.not_due_yet}</td>
                             <td className={`${TD} text-center text-xs ${pct === null ? "text-slate-300" : pct >= 90 ? "text-green-700" : pct >= 70 ? "text-amber-700" : "text-red-700"}`}>
                               {pct === null ? "–" : pct + "%"}
