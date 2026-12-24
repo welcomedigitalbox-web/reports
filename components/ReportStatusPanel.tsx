@@ -72,13 +72,10 @@ const fmtDates = (ds: string[]) => [...ds].sort().map((d) => d.slice(5)).join(",
 async function fetchRows(cadence: Cadence, from: string, to: string): Promise<Row[]> {
   const all: Row[] = [];
   for (let a = 0; a < 40000; a += 1000) {
-    const { data } = await supabase.from("report_status_dash").select("*")
-      .eq("cadence", cadence)
-      .gte("period_date", from).lte("period_date", to)
-      .order("period_date", { ascending: false }).order("form_name")
+    const { data } = await supabase.rpc("report_status_fm", { p_from: from, p_to: to })
       .range(a, a + 999);
     const part = (data as Row[]) || [];
-    all.push(...part);
+    all.push(...part.filter((r) => r.cadence === cadence));
     if (part.length < 1000) break;
   }
   return all;
