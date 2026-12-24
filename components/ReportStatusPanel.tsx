@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/auth-context";
 
 type Cadence = "daily" | "weekly" | "monthly";
@@ -10,7 +11,7 @@ type Fil = "on_time" | "late" | "not_submitted" | "not_due_yet";
 type Row = {
   form_id: string; form_name: string; cadence: Cadence; department: string | null;
   period_date: string; due_at: string; person: string;
-  submitted_at: string | null; approved_at: string | null; fil_status: Fil;
+  submitted_at: string | null; approved_at: string | null; fil_status: Fil; sub_id: string | null;
 };
 
 type Settings = { daily_due_time: string; weekly_due_days: number; monthly_due_days: number };
@@ -51,6 +52,7 @@ function fmt(ts: string | null): string {
 
 export default function ReportStatusPanel({ date }: { date: string }) {
   const { profile } = useAuth();
+  const router = useRouter();
   const [cadence, setCadence] = useState<Cadence>("daily");
   const [rows, setRows] = useState<Row[]>([]);
   const [filter, setFilter] = useState<Fil | null>(null);
@@ -199,7 +201,7 @@ export default function ReportStatusPanel({ date }: { date: string }) {
                   {shown.map((r) => {
                     const st = STATUS.find((s) => s.key === r.fil_status)!;
                     return (
-                      <tr key={r.form_id + r.person}>
+                      <tr key={r.form_id + r.person} onClick={() => (r.sub_id ? router.push(`/report/${r.sub_id}`) : undefined)} className={r.sub_id ? "cursor-pointer hover:bg-slate-50" : ""}>
                         <td className="py-1.5 pr-3">{r.form_name}</td>
                         <td className="py-1.5 pr-3 text-slate-500 text-xs">{r.person}</td>
                         <td className="py-1.5 pr-3 text-xs whitespace-nowrap">{r.period_date}</td>
