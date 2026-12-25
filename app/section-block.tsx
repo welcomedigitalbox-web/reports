@@ -598,8 +598,14 @@ export function photoPaths(v: unknown): string[] {
 }
 
 export default function SectionBlock({
-  section, answers, onChange, readOnly, stores, people, defaultStore, reviewOpen,
+  section, answers, onChange, readOnly, stores: allStores, people, defaultStore, reviewOpen,
 }: Props) {
+  // An online report is one line: the channel is Online, nothing else.
+  const onlineReport = !!defaultStore && defaultStore.startsWith("ONLINE_");
+  const ordersFrom = /where orders came from/i.test(section.title || "");
+  const stores = onlineReport
+    ? allStores.filter((s) => s.id === defaultStore)
+    : allStores;
   // A table section keeps its rows as an array under the section id, so
   // adding a supplier does not need a schema change.
   const rows = (answers[section.id] as Record<string, unknown>[]) || [];
@@ -640,7 +646,8 @@ export default function SectionBlock({
   // things — belongs in a grid, not in rows the person has to add one at a
   // time. The title says so, and the first column's options say which rows.
   const gridTable =
-    section.is_table && /\bgrid\b|status check|ဇယား/i.test(section.title || "");
+    section.is_table && (/\bgrid\b|status check|ဇယား/i.test(section.title || "") ||
+      (onlineReport && ordersFrom));
   const rowSeed = gridTable ? section.fields[0] : undefined;
   const facebookSection = /facebook/i.test(section.title || "");
   // How far back the comparison looks, in days.
@@ -898,6 +905,8 @@ export default function SectionBlock({
     return a !== undefined && a !== null && a !== "";
   });
   if (managerOnly && !isManager && !reviewWritten) return null;
+  // Only the online report breaks orders down by where they came from.
+  if (ordersFrom && !onlineReport && rows.length === 0) return null;
 
   return (
     <section className="bg-white border border-slate-200 rounded-xl overflow-hidden mb-4">
