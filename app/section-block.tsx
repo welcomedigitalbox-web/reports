@@ -312,8 +312,8 @@ function Field({
           onChange={(e) => onChange(e.target.value)}
         >
           <option value="">—</option>
-          {stores.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
+          {stores.filter((s) => s.id !== "ONLINE_YGN" || String(v) === "ONLINE_YGN").map((s) => (
+            <option key={s.id} value={s.id}>{s.id === "ONLINE_MDY" ? "Online" : s.name}</option>
           ))}
         </select>
       );
