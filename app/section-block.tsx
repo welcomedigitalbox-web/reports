@@ -610,7 +610,7 @@ export default function SectionBlock({
   const isShowroom = !!defaultStore &&
     ["BAK_STORE", "MDY_STORE", "NOKL_STORE", "WZYT_STORE"].includes(defaultStore);
   const hadCredit = ((answers[sectionIn.id] as Record<string, unknown>[]) || []).some(
-    (r) => r.credit_sale !== undefined && r.credit_sale !== null && r.credit_sale !== "");
+    (r) => Number(r.credit_sale) > 0);
   const section = {
     ...sectionIn,
     fields: sectionIn.fields.filter((f) =>
