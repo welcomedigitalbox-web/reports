@@ -598,14 +598,25 @@ export function photoPaths(v: unknown): string[] {
 }
 
 export default function SectionBlock({
-  section, answers, onChange, readOnly, stores: allStores, people, defaultStore, reviewOpen,
+  section: sectionIn, answers, onChange, readOnly, stores: allStores, people, defaultStore, reviewOpen,
 }: Props) {
   // An online report is one line: the channel is Online, nothing else.
   const onlineReport = !!defaultStore && defaultStore.startsWith("ONLINE_");
-  const ordersFrom = /where orders came from/i.test(section.title || "");
+  const ordersFrom = /where orders came from/i.test(sectionIn.title || "");
   const stores = onlineReport
     ? allStores.filter((s) => s.id === defaultStore)
     : allStores;
+  // Showrooms are retail: no credit sales, but they report returns by amount.
+  const isShowroom = !!defaultStore &&
+    ["BAK_STORE", "MDY_STORE", "NOKL_STORE", "WZYT_STORE"].includes(defaultStore);
+  const hadCredit = ((answers[sectionIn.id] as Record<string, unknown>[]) || []).some(
+    (r) => r.credit_sale !== undefined && r.credit_sale !== null && r.credit_sale !== "");
+  const section = {
+    ...sectionIn,
+    fields: sectionIn.fields.filter((f) =>
+      f.key === "credit_sale" ? !(isShowroom && !hadCredit)
+      : f.key === "return_amount" ? isShowroom : true),
+  };
   // A table section keeps its rows as an array under the section id, so
   // adding a supplier does not need a schema change.
   const rows = (answers[section.id] as Record<string, unknown>[]) || [];
