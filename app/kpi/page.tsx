@@ -5,6 +5,7 @@
 // reads the Weekly KPI forms people have already filed.
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "../auth-context";
 
@@ -39,6 +40,7 @@ const TONE: Record<string, string> = {
 
 export default function KpiBoard() {
   const { profile } = useAuth();
+  const router = useRouter();
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [allForms, setForms] = useState<Form[]>([]);
   const [dept, setDept] = useState("");
@@ -116,7 +118,7 @@ export default function KpiBoard() {
     const s = subs.find((x) => x.form_id === fid && mondayOf(x.report_date) === week);
     if (!s) return null;
     const a = s.answers || {};
-    return { status: String(a["k" + n + "_status"] ?? ""), result: String(a["k" + n + "_result"] ?? ""), sub: s };
+    return { status: String(a["k" + n + "_status"] ?? ""), result: String(a["k" + n + "_result"] ?? ""), sub: s, ok: s.status === "approved" || s.status === "acknowledged" };
   };
 
   // Team figures: only Met and Not met count towards the percentage.
@@ -128,7 +130,7 @@ export default function KpiBoard() {
       for (const k of kpisOf.get(f.id) || []) {
         weeks.forEach((w, i) => {
           const c = cell(f.id, w, k.n);
-          if (!c) return;
+          if (!c || !c.ok) return;
           if (c.status === "Met") { perWeek[i].met++; perForm.get(f.id)!.met++; }
           if (c.status === "Not met") { perWeek[i].not++; perForm.get(f.id)!.not++; }
         });
@@ -147,6 +149,7 @@ export default function KpiBoard() {
   const reds = useMemo(() => {
     const out: { who: string; week: string; text: string }[] = [];
     for (const s of subs) {
+      if (s.status !== "approved" && s.status !== "acknowledged") continue;
       const t = String((s.answers || {})["red_notes"] ?? "").trim();
       if (!t) continue;
       out.push({ who: forms.find((f) => f.id === s.form_id)?.filled_by || s.created_by, week: mondayOf(s.report_date), text: t });
@@ -161,7 +164,7 @@ export default function KpiBoard() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h1 className="text-xl font-semibold">KPI Board</h1>
-          <p className="text-sm text-slate-500">Week by week, by department. Filled from the Weekly KPI forms.</p>
+          <p className="text-sm text-slate-500">Week by week, by department. Filled from the Weekly KPI forms. A week counts once the head approves it.</p>
         </div>
         <div className="flex items-center gap-2">
           <select value={dept} onChange={(e) => setDept(e.target.value)}
@@ -215,6 +218,11 @@ export default function KpiBoard() {
           </div>
         </div>
 
+        {subs.some((s) => s.status === "submitted") && (
+          <div className="px-3 py-2 rounded-lg bg-orange-50 text-orange-700 text-xs mb-3">
+            Waiting for approval (not counted yet): {subs.filter((s) => s.status === "submitted").length} report(s) • {[...new Set(subs.filter((s) => s.status === "submitted").map((s) => forms.find((f) => f.id === s.form_id)?.filled_by || s.created_by))].join(" · ")}
+          </div>
+        )}
         {notFiledNow.length > 0 && (
           <div className="px-3 py-2 rounded-lg bg-amber-50 text-amber-700 text-xs mb-5">
             Not filed this week: {notFiledNow.map((f) => f.filled_by || f.name).join(" · ")}
@@ -247,10 +255,13 @@ export default function KpiBoard() {
                         return (
                           <td key={w} className="px-2 py-1.5 text-center">
                             {c ? (
-                              <div className={"rounded px-2 py-1 " + (TONE[c.status] || "bg-slate-50 text-slate-400")}>
-                                <div className="font-medium">{c.status || "-"}</div>
-                                {c.result && <div className="text-[11px] opacity-80">{c.result}</div>}
-                              </div>
+                              <button onClick={() => router.push(`/report/${c.sub.id}`)} title="Open the filed form"
+                                className={"w-full rounded px-2 py-1 " + (c.ok ? (TONE[c.status] || "bg-slate-50 text-slate-400") : c.sub.status === "submitted" ? "border border-dashed border-amber-300 text-amber-600" : "border border-dashed border-red-300 text-red-500")}>
+                                {c.ok ? (<>
+                                  <div className="font-medium">{c.status || "-"}</div>
+                                  {c.result && <div className="text-[11px] opacity-80">{c.result}</div>}
+                                </>) : <div className="font-medium">{c.sub.status === "submitted" ? "Waiting" : c.sub.status.replace("_", " ")}</div>}
+                              </button>
                             ) : <span className="text-slate-300">–</span>}
                           </td>
                         );
