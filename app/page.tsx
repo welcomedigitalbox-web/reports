@@ -203,16 +203,17 @@ export default function HomePage() {
       <div className="grid sm:grid-cols-2 gap-3 mb-10">
         {forms.map((f) => {
           const started = todays.get(f.id);
+          const kpi = f.id.startsWith("kpi_");
           return (
             <button
               key={f.id}
               onClick={() => openForm(f)}
               disabled={busy === f.id}
-              className="bg-white border border-slate-200 rounded-xl p-4 text-left hover:border-blue-300 transition disabled:opacity-50"
+              className={`rounded-xl p-4 text-left transition disabled:opacity-50 border ${kpi ? "bg-orange-500 border-orange-500 text-white shadow-sm hover:bg-orange-600" : "bg-white border-slate-200 hover:border-blue-300"}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="font-medium text-sm">{f.name}</div>
+                  <div className={`text-sm ${kpi ? "font-semibold" : "font-medium"}`}>{f.name}</div>
                   {f.name_mm && (
                     <div className="text-xs text-slate-500 mt-0.5">{f.name_mm}</div>
                   )}
@@ -222,7 +223,7 @@ export default function HomePage() {
                     {started.status.replace("_", " ")}
                   </span>
                 ) : (
-                  <Plus size={16} className="text-slate-400 shrink-0 mt-0.5" />
+                  <Plus size={16} className={`shrink-0 mt-0.5 ${kpi ? "text-white" : "text-slate-400"}`} />
                 )}
               </div>
             </button>
