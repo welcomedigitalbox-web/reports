@@ -176,11 +176,13 @@ export default function DeptPage() {
 
   // One roll-up, used for the staff submissions and again for the managers'.
   const rollUp = (from: Submission[]) => {
-    const nums = new Map<string, { label: string; total: number }>();
-    const texts = new Map<string, { label: string; items: { who: string; text: string }[] }>();
+    const nums = new Map<string, { label: string; total: number; form: string; by: Map<string, number> }>();
+    const texts = new Map<string, { label: string; form: string; items: { who: string; text: string }[] }>();
     const pics = new Map<string, { label: string; items: { who: string; path: string }[] }>();
     for (const s of from) {
       const a = (s.answers || {}) as Record<string, unknown>;
+      const fname = forms.find((f) => f.id === s.form_id)?.name || "";
+      const sname = (s.store_id && stores[s.store_id]) || s.store_id || s.created_by.split("@")[0];
       for (const sec of struct[s.form_id] || []) {
         const rows: Record<string, unknown>[] = sec.is_table
           ? ((a[sec.id] ?? a[sec.title]) as Record<string, unknown>[]) || []
@@ -192,12 +194,12 @@ export default function DeptPage() {
             if (NUM.has(fd.field_type)) {
               const n = Number(v);
               if (v === "" || v == null || isNaN(n)) continue;
-              const e = nums.get(fd.key) || { label: fd.label, total: 0 };
-              e.total += n; nums.set(fd.key, e);
+              const e = nums.get(fd.key) || { label: fd.label, total: 0, form: fname, by: new Map<string, number>() };
+              e.total += n; e.by.set(sname, (e.by.get(sname) || 0) + n); nums.set(fd.key, e);
             } else if (TXT.has(fd.field_type)) {
               const t = String(v ?? "").trim();
               if (EMPTY.has(t.toLowerCase())) continue;
-              const e = texts.get(fd.key) || { label: fd.label, items: [] };
+              const e = texts.get(fd.key) || { label: fd.label, form: fname, items: [] };
               e.items.push({ who: who(s, sec), text: t }); texts.set(fd.key, e);
             } else if (PIC.has(fd.field_type)) {
               const list = photoPaths(v);
@@ -285,6 +287,7 @@ export default function DeptPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subs, struct, stores, kinds]);
 
+  const formNames = [...new Set([...summary.nums.map((n) => n.form), ...summary.texts.map((t) => t.form)].filter(Boolean))];
   const grand = useMemo(() => channels.reduce(
     (t, c) => ({ target: t.target + c.total.target, actual: t.actual + c.total.actual,
                  invoices: t.invoices + c.total.invoices }),
@@ -321,7 +324,11 @@ export default function DeptPage() {
     }
   }
   const notFiled = filers.filter((p) => !filedBy.has(p.email));
-  const label = (p: P) => (p.store_id && stores[p.store_id]) || p.email.split("@")[0];
+  const label = (p: P) => {
+    const st = (p.store_id && stores[p.store_id]) || p.store_id || "";
+    const crowded = !!p.store_id && people.filter((x) => x.store_id === p.store_id).length > 1;
+    return !st ? p.email.split("@")[0] : crowded ? p.email.split("@")[0] + " · " + st : st;
+  };
   // profiles is read under RLS: a reader who is not an admin sees only their
   // own row, so the department roster can come back empty. The people who
   // actually wrote on the report are known from the report itself, so fall
@@ -460,18 +467,30 @@ export default function DeptPage() {
           </div>
         )}
         {summary.nums.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
-            {summary.nums.map((n) => (
-              <div key={n.label} className="rounded-lg bg-slate-50 px-3 py-2">
-                <div className="text-xs text-slate-500">{n.label}</div>
-                <div className="font-semibold">{fmt(n.total)}</div>
+          <div className="space-y-4 mt-3">
+            {(formNames.length ? formNames : [""]).map((fn) => (
+              <div key={fn}>
+                {formNames.length > 1 && <div className="text-xs font-semibold text-slate-600 mb-2">{fn}</div>}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {summary.nums.filter((n) => n.form === fn || !fn).map((n, i) => (
+                    <div key={fn + i} className="rounded-lg bg-slate-50 px-3 py-2">
+                      <div className="text-xs text-slate-500">{n.label}</div>
+                      <div className="font-semibold">{fmt(n.total)}</div>
+                      {n.by.size > 1 && (
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          {[...n.by].map(([k, v]) => k + " " + fmt(v)).join(" · ")}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
         ) : <p className="text-sm text-slate-400">No figures filed yet.</p>}
         {summary.texts.map((t) => (
-          <div key={t.label} className="mt-4">
-            <div className="text-xs font-medium text-slate-500 mb-1">{t.label}</div>
+          <div key={t.form + t.label} className="mt-4">
+            <div className="text-xs font-medium text-slate-500 mb-1">{formNames.length > 1 && t.form ? t.form + " · " : ""}{t.label}</div>
             <ul className="space-y-1 text-sm">
               {t.items.map((i, k) => (
                 <li key={k}><span className="text-slate-400 mr-2">{i.who}</span>{i.text}</li>
