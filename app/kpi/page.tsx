@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "../auth-context";
 
-type Form = { id: string; name: string; filled_by: string | null; allowed_emails: string[] | null; sort_order: number };
+type Form = { id: string; name: string; department: string; filled_by: string | null; allowed_emails: string[] | null; sort_order: number };
 type Field = { section_id: string; key: string; label: string; help: string | null; sort_order: number };
 type Section = { id: string; form_id: string };
 type Sub = { id: string; form_id: string; report_date: string; status: string; created_by: string; answers: Record<string, unknown> };
@@ -40,11 +40,17 @@ const TONE: Record<string, string> = {
 export default function KpiBoard() {
   const { profile } = useAuth();
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
-  const [forms, setForms] = useState<Form[]>([]);
+  const [allForms, setForms] = useState<Form[]>([]);
+  const [dept, setDept] = useState("");
   const [fields, setFields] = useState<Field[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [subs, setSubs] = useState<Sub[]>([]);
   const [loading, setLoading] = useState(true);
+  const forms = useMemo(
+    () => allForms.filter((f) => !dept || f.department === dept)
+      .sort((a, b) => String(a.department).localeCompare(String(b.department)) || a.sort_order - b.sort_order),
+    [allForms, dept]);
+  const depts = useMemo(() => [...new Set(allForms.map((f) => f.department).filter(Boolean))].sort(), [allForms]);
 
   const first = month + "-01";
   const lastDay = useMemo(() => {
@@ -61,7 +67,7 @@ export default function KpiBoard() {
 
   useEffect(() => {
     if (!profile) return;
-    supabase.from("report_forms").select("id,name,filled_by,allowed_emails,sort_order")
+    supabase.from("report_forms").select("id,name,department,filled_by,allowed_emails,sort_order")
       .like("id", "kpi_wk_%").order("sort_order").then(async ({ data: f }) => {
         const fs = (f as Form[]) || [];
         setForms(fs);
@@ -76,14 +82,14 @@ export default function KpiBoard() {
   }, [profile?.id]);
 
   useEffect(() => {
-    if (!profile || !forms.length) { setLoading(false); return; }
+    if (!profile || !allForms.length) { setLoading(false); return; }
     setLoading(true);
     supabase.from("report_submissions").select("id,form_id,report_date,status,created_by,answers")
-      .in("form_id", forms.map((x) => x.id))
+      .in("form_id", allForms.map((x) => x.id))
       .not("status", "in", "(draft,archived)")
       .gte("report_date", mondayOf(first)).lte("report_date", lastDay)
       .then(({ data }) => { setSubs((data as Sub[]) || []); setLoading(false); });
-  }, [profile?.id, forms, first, lastDay]);
+  }, [profile?.id, allForms, first, lastDay]);
 
   // KPI list per form, read from the form's own fields.
   const kpisOf = useMemo(() => {
@@ -155,10 +161,17 @@ export default function KpiBoard() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h1 className="text-xl font-semibold">KPI Board</h1>
-          <p className="text-sm text-slate-500">Accounting team, week by week. Filled from the Weekly KPI forms.</p>
+          <p className="text-sm text-slate-500">Week by week, by department. Filled from the Weekly KPI forms.</p>
         </div>
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)}
-          className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+        <div className="flex items-center gap-2">
+          <select value={dept} onChange={(e) => setDept(e.target.value)}
+            className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm capitalize">
+            <option value="">All departments</option>
+            {depts.map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)}
+            className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+        </div>
       </div>
 
       {loading ? <div className="text-sm text-slate-400 py-10 text-center">…</div> : forms.length === 0 ? (
@@ -214,6 +227,7 @@ export default function KpiBoard() {
               <div className="px-4 py-3 bg-slate-50 rounded-t-xl text-sm font-medium">
                 {f.filled_by || f.name}
                 <span className="text-xs text-slate-400 font-normal ml-2">{f.allowed_emails?.[0]?.split("@")[0]}</span>
+                <span className="text-[11px] uppercase tracking-wide text-orange-600 font-medium ml-2">{f.department}</span>
               </div>
               <table className="w-full text-xs">
                 <thead>
