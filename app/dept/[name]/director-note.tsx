@@ -5,10 +5,18 @@ import { supabase } from "@/lib/supabase";
 import { useAuth, isDirector } from "../../auth-context";
 
 // The operation director reads a department's day and writes his own line
-// about it. That line is not a note on the side — it is his daily report,
+// about it. That line is not a note on the side — it is his weekly report,
 // the one the owner acknowledges — so it is saved into that report rather
 // than into a table of its own.
 const FORM = "operation_daily";
+
+// The report is weekly now, so a note written on any day lands in that
+// week's single report, filed under its Monday.
+const mondayOf = (day: string) => {
+  const d = new Date(day + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+};
 const SECTION = "65f5bb81-9df7-46e9-84a5-d3c5dbeb5ebd";
 
 const LABEL: Record<string, string> = {
@@ -30,7 +38,8 @@ const FIELDS: [string, string][] = [
 
 type Row = Record<string, unknown>;
 
-export default function DirectorNote({ dept, date }: { dept: string; date: string }) {
+export default function DirectorNote({ dept, date: day }: { dept: string; date: string }) {
+  const date = mondayOf(day);
   const { profile } = useAuth();
   const [subId, setSubId] = useState<string | null>(null);
   const [row, setRow] = useState<Row>({});
@@ -97,7 +106,7 @@ export default function DirectorNote({ dept, date }: { dept: string; date: strin
         p_answers: { ...answers, [SECTION]: rows },
       });
       if (error) throw error;
-      setMsg("Saved to your daily report");
+      setMsg("Saved to your weekly report");
     } catch (e) {
       setMsg((e as { message?: string })?.message || String(e));
     } finally {
@@ -109,7 +118,7 @@ export default function DirectorNote({ dept, date }: { dept: string; date: strin
     <div className="bg-white border border-slate-200 rounded-xl p-5 mb-5">
       <h2 className="text-sm font-semibold mb-1">Your note on this department</h2>
       <p className="text-xs text-slate-500 mb-3">
-        Saved into your Operation Daily Report for {date}. File that report to send it up.
+        Saved into your Operations Weekly Report for the week of {date}. File that report to send it up.
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {FIELDS.map(([k, lbl]) => (
